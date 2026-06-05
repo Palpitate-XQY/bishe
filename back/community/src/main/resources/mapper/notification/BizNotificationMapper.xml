@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xxqqyyy.community.modules.notification.mapper.BizNotificationMapper">
+
+    <resultMap id="NotificationMap" type="xxqqyyy.community.modules.notification.entity.BizNotification">
+        <id property="id" column="id"/>
+        <result property="recipientUserId" column="recipient_user_id"/>
+        <result property="title" column="title"/>
+        <result property="content" column="content"/>
+        <result property="bizType" column="biz_type"/>
+        <result property="bizId" column="biz_id"/>
+        <result property="actionUrl" column="action_url"/>
+        <result property="readFlag" column="read_flag"/>
+        <result property="readTime" column="read_time"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="deleted" column="deleted"/>
+        <result property="version" column="version"/>
+    </resultMap>
+
+    <sql id="base_columns">
+        id, recipient_user_id, title, content, biz_type, biz_id, action_url, read_flag, read_time,
+        create_by, create_time, update_by, update_time, deleted, version
+    </sql>
+
+    <insert id="insert" parameterType="xxqqyyy.community.modules.notification.entity.BizNotification" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO biz_notification (
+            recipient_user_id, title, content, biz_type, biz_id, action_url, read_flag, read_time,
+            create_by, create_time, update_by, update_time, deleted, version
+        ) VALUES (
+            #{recipientUserId}, #{title}, #{content}, #{bizType}, #{bizId}, #{actionUrl}, #{readFlag}, #{readTime},
+            #{createBy}, NOW(), #{updateBy}, NOW(), 0, 0
+        )
+    </insert>
+
+    <insert id="batchInsert">
+        INSERT INTO biz_notification (
+            recipient_user_id, title, content, biz_type, biz_id, action_url, read_flag, read_time,
+            create_by, create_time, update_by, update_time, deleted, version
+        ) VALUES
+        <foreach collection="notifications" item="item" separator=",">
+            (
+                #{item.recipientUserId}, #{item.title}, #{item.content}, #{item.bizType}, #{item.bizId}, #{item.actionUrl},
+                #{item.readFlag}, #{item.readTime}, #{item.createBy}, NOW(), #{item.updateBy}, NOW(), 0, 0
+            )
+        </foreach>
+    </insert>
+
+    <select id="countMine" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_notification n
+        WHERE n.deleted = 0
+          AND n.recipient_user_id = #{recipientUserId}
+          <if test="query.keyword != null and query.keyword != ''">
+              AND (n.title LIKE CONCAT('%', #{query.keyword}, '%')
+                  OR n.content LIKE CONCAT('%', #{query.keyword}, '%'))
+          </if>
+          <if test="query.bizType != null and query.bizType != ''">
+              AND n.biz_type = #{query.bizType}
+          </if>
+          <if test="query.readFlag != null">
+              AND n.read_flag = #{query.readFlag}
+          </if>
+    </select>
+
+    <select id="selectMine" resultMap="NotificationMap">
+        SELECT <include refid="base_columns"/>
+        FROM biz_notification n
+        WHERE n.deleted = 0
+          AND n.recipient_user_id = #{recipientUserId}
+          <if test="query.keyword != null and query.keyword != ''">
+              AND (n.title LIKE CONCAT('%', #{query.keyword}, '%')
+                  OR n.content LIKE CONCAT('%', #{query.keyword}, '%'))
+          </if>
+          <if test="query.bizType != null and query.bizType != ''">
+              AND n.biz_type = #{query.bizType}
+          </if>
+          <if test="query.readFlag != null">
+              AND n.read_flag = #{query.readFlag}
+          </if>
+        ORDER BY n.read_flag ASC, n.create_time DESC, n.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countUnread" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_notification
+        WHERE deleted = 0
+          AND recipient_user_id = #{recipientUserId}
+          AND read_flag = 0
+    </select>
+
+    <update id="markRead">
+        UPDATE biz_notification
+        SET read_flag = 1,
+            read_time = COALESCE(read_time, NOW()),
+            update_time = NOW()
+        WHERE id = #{id}
+          AND recipient_user_id = #{recipientUserId}
+          AND deleted = 0
+    </update>
+
+    <update id="markAllRead">
+        UPDATE biz_notification
+        SET read_flag = 1,
+            read_time = COALESCE(read_time, NOW()),
+            update_time = NOW()
+        WHERE recipient_user_id = #{recipientUserId}
+          AND read_flag = 0
+          AND deleted = 0
+    </update>
+
+</mapper>

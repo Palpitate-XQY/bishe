@@ -1,0 +1,9 @@
+# Windows and Office temporary files
+Thumbs.db
+Desktop.ini
+~$*
+
+# Local environment overrides
+.env
+.env.*
+*.local

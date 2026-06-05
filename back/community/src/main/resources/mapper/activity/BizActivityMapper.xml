@@ -1,0 +1,467 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xxqqyyy.community.modules.activity.mapper.BizActivityMapper">
+
+    <resultMap id="ActivityMap" type="xxqqyyy.community.modules.activity.entity.BizActivity">
+        <id property="id" column="id"/>
+        <result property="activityType" column="activity_type"/>
+        <result property="title" column="title"/>
+        <result property="content" column="content"/>
+        <result property="coverFileId" column="cover_file_id"/>
+        <result property="attachmentJson" column="attachment_json"/>
+        <result property="activityStartTime" column="activity_start_time"/>
+        <result property="activityEndTime" column="activity_end_time"/>
+        <result property="signupStartTime" column="signup_start_time"/>
+        <result property="signupEndTime" column="signup_end_time"/>
+        <result property="location" column="location"/>
+        <result property="maxParticipants" column="max_participants"/>
+        <result property="status" column="status"/>
+        <result property="publisherOrgId" column="publisher_org_id"/>
+        <result property="publishTime" column="publish_time"/>
+        <result property="createBy" column="create_by"/>
+        <result property="createTime" column="create_time"/>
+        <result property="updateBy" column="update_by"/>
+        <result property="updateTime" column="update_time"/>
+        <result property="deleted" column="deleted"/>
+        <result property="version" column="version"/>
+    </resultMap>
+
+    <sql id="base_columns">
+        id, activity_type, title, content, cover_file_id, attachment_json, activity_start_time, activity_end_time,
+        signup_start_time, signup_end_time, location, max_participants, status, publisher_org_id, publish_time,
+        create_by, create_time, update_by, update_time, deleted, version
+    </sql>
+
+    <sql id="base_columns_with_alias">
+        a.id, a.activity_type, a.title, a.content, a.cover_file_id, a.attachment_json, a.activity_start_time, a.activity_end_time,
+        a.signup_start_time, a.signup_end_time, a.location, a.max_participants, a.status, a.publisher_org_id, a.publish_time,
+        a.create_by, a.create_time, a.update_by, a.update_time, a.deleted, a.version
+    </sql>
+
+    <sql id="manage_scope_filter">
+        <if test="!allAccess">
+            <choose>
+                <when test="orgIds != null and orgIds.size() > 0">
+                    AND (
+                        a.publisher_org_id IN
+                        <foreach collection="orgIds" item="publisherOrgId" open="(" separator="," close=")">
+                            #{publisherOrgId}
+                        </foreach>
+                        OR EXISTS (
+                            SELECT 1
+                            FROM biz_activity_scope s
+                            WHERE s.activity_id = a.id
+                              AND (
+                                  s.scope_type = 'ALL'
+                                  OR s.scope_ref_id IN
+                                  <foreach collection="orgIds" item="scopeOrgId" open="(" separator="," close=")">
+                                      #{scopeOrgId}
+                                  </foreach>
+                                  OR (
+                                      s.scope_type = 'PROPERTY_COMPANY'
+                                      AND EXISTS (
+                                          SELECT 1
+                                          FROM biz_complex_property_rel rel
+                                          WHERE rel.property_company_org_id = s.scope_ref_id
+                                            AND rel.status = 1
+                                            AND rel.deleted = 0
+                                            AND rel.complex_org_id IN
+                                            <foreach collection="orgIds" item="complexOrgId" open="(" separator="," close=")">
+                                                #{complexOrgId}
+                                            </foreach>
+                                      )
+                                  )
+                              )
+                        )
+                    )
+                </when>
+                <otherwise>
+                    AND 1 = 2
+                </otherwise>
+            </choose>
+        </if>
+    </sql>
+
+    <select id="selectById" resultMap="ActivityMap">
+        SELECT <include refid="base_columns"/>
+        FROM biz_activity
+        WHERE id = #{id}
+          AND deleted = 0
+    </select>
+
+    <insert id="insert" parameterType="xxqqyyy.community.modules.activity.entity.BizActivity" useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO biz_activity (
+            activity_type, title, content, cover_file_id, attachment_json, activity_start_time, activity_end_time,
+            signup_start_time, signup_end_time, location, max_participants, status, publisher_org_id, publish_time,
+            create_by, create_time, update_by, update_time, deleted, version
+        ) VALUES (
+            #{activityType}, #{title}, #{content}, #{coverFileId}, #{attachmentJson}, #{activityStartTime}, #{activityEndTime},
+            #{signupStartTime}, #{signupEndTime}, #{location}, #{maxParticipants}, #{status}, #{publisherOrgId}, #{publishTime},
+            #{createBy}, NOW(), #{updateBy}, NOW(), 0, 0
+        )
+    </insert>
+
+    <update id="update" parameterType="xxqqyyy.community.modules.activity.entity.BizActivity">
+        UPDATE biz_activity
+        SET activity_type = #{activityType},
+            title = #{title},
+            content = #{content},
+            cover_file_id = #{coverFileId},
+            attachment_json = #{attachmentJson},
+            activity_start_time = #{activityStartTime},
+            activity_end_time = #{activityEndTime},
+            signup_start_time = #{signupStartTime},
+            signup_end_time = #{signupEndTime},
+            location = #{location},
+            max_participants = #{maxParticipants},
+            update_by = #{updateBy},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND deleted = 0
+    </update>
+
+    <update id="updateStatus">
+        UPDATE biz_activity
+        SET status = #{status},
+            publish_time = #{publishTime},
+            update_by = #{updateBy},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND deleted = 0
+    </update>
+
+    <update id="logicalDelete">
+        UPDATE biz_activity
+        SET deleted = 1,
+            update_by = #{updateBy},
+            update_time = NOW()
+        WHERE id = #{id}
+          AND deleted = 0
+    </update>
+
+    <select id="countManagePage" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_activity a
+        WHERE a.deleted = 0
+          <if test="query.keyword != null and query.keyword != ''">
+              AND a.title LIKE CONCAT('%', #{query.keyword}, '%')
+          </if>
+          <if test="query.status != null and query.status != ''">
+              AND a.status = #{query.status}
+          </if>
+          <if test="query.activityType != null and query.activityType != ''">
+              AND a.activity_type = #{query.activityType}
+          </if>
+          <include refid="manage_scope_filter"/>
+    </select>
+
+    <select id="selectManagePage" resultMap="ActivityMap">
+        SELECT <include refid="base_columns"/>
+        FROM biz_activity a
+        WHERE a.deleted = 0
+          <if test="query.keyword != null and query.keyword != ''">
+              AND a.title LIKE CONCAT('%', #{query.keyword}, '%')
+          </if>
+          <if test="query.status != null and query.status != ''">
+              AND a.status = #{query.status}
+          </if>
+          <if test="query.activityType != null and query.activityType != ''">
+              AND a.activity_type = #{query.activityType}
+          </if>
+          <include refid="manage_scope_filter"/>
+        ORDER BY a.publish_time DESC, a.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countResidentPage" resultType="long">
+        SELECT COUNT(DISTINCT a.id)
+        FROM biz_activity a
+                 INNER JOIN biz_activity_scope s ON a.id = s.activity_id
+        WHERE a.deleted = 0
+          AND a.status = 'PUBLISHED'
+          <if test="query.keyword != null and query.keyword != ''">
+              AND a.title LIKE CONCAT('%', #{query.keyword}, '%')
+          </if>
+          AND (
+              s.scope_type = 'ALL'
+              OR s.scope_ref_id = #{userOrgId}
+              OR (
+                  s.scope_type = 'PROPERTY_COMPANY'
+                  AND EXISTS (
+                      SELECT 1
+                      FROM biz_complex_property_rel rel
+                      WHERE rel.property_company_org_id = s.scope_ref_id
+                        AND rel.complex_org_id = #{userOrgId}
+                        AND rel.status = 1
+                        AND rel.deleted = 0
+                  )
+              )
+              OR #{ancestorPath} LIKE CONCAT('%/', s.scope_ref_id, '/%')
+          )
+    </select>
+
+    <select id="selectResidentPage" resultMap="ActivityMap">
+        SELECT DISTINCT <include refid="base_columns_with_alias"/>
+        FROM biz_activity a
+                 INNER JOIN biz_activity_scope s ON a.id = s.activity_id
+        WHERE a.deleted = 0
+          AND a.status = 'PUBLISHED'
+          <if test="query.keyword != null and query.keyword != ''">
+              AND a.title LIKE CONCAT('%', #{query.keyword}, '%')
+          </if>
+          AND (
+              s.scope_type = 'ALL'
+              OR s.scope_ref_id = #{userOrgId}
+              OR (
+                  s.scope_type = 'PROPERTY_COMPANY'
+                  AND EXISTS (
+                      SELECT 1
+                      FROM biz_complex_property_rel rel
+                      WHERE rel.property_company_org_id = s.scope_ref_id
+                        AND rel.complex_org_id = #{userOrgId}
+                        AND rel.status = 1
+                        AND rel.deleted = 0
+                  )
+              )
+              OR #{ancestorPath} LIKE CONCAT('%/', s.scope_ref_id, '/%')
+          )
+        ORDER BY a.publish_time DESC, a.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countMyPage" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_activity a
+                 INNER JOIN (
+                     SELECT activity_id, MAX(signup_time) AS latest_signup_time
+                     FROM biz_activity_signup
+                     WHERE deleted = 0
+                       AND user_id = #{userId}
+                       AND signup_status = 'SIGNED'
+                     GROUP BY activity_id
+                 ) s ON a.id = s.activity_id
+        WHERE a.deleted = 0
+          <if test="query.keyword != null and query.keyword != ''">
+              AND a.title LIKE CONCAT('%', #{query.keyword}, '%')
+          </if>
+          <if test="query.status != null and query.status != ''">
+              AND a.status = #{query.status}
+          </if>
+    </select>
+
+    <select id="selectMyPage" resultMap="ActivityMap">
+        SELECT <include refid="base_columns_with_alias"/>
+        FROM biz_activity a
+                 INNER JOIN (
+                     SELECT activity_id, MAX(signup_time) AS latest_signup_time
+                     FROM biz_activity_signup
+                     WHERE deleted = 0
+                       AND user_id = #{userId}
+                       AND signup_status = 'SIGNED'
+                     GROUP BY activity_id
+                 ) s ON a.id = s.activity_id
+        WHERE a.deleted = 0
+          <if test="query.keyword != null and query.keyword != ''">
+              AND a.title LIKE CONCAT('%', #{query.keyword}, '%')
+          </if>
+          <if test="query.status != null and query.status != ''">
+              AND a.status = #{query.status}
+          </if>
+        ORDER BY s.latest_signup_time DESC, a.id DESC
+        LIMIT #{size} OFFSET #{offset}
+    </select>
+
+    <select id="countPublished" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_activity a
+        WHERE a.deleted = 0
+          AND a.status = 'PUBLISHED'
+          <if test="!allAccess">
+              <choose>
+                  <when test="orgIds != null and orgIds.size() > 0">
+                      AND a.publisher_org_id IN
+                      <foreach collection="orgIds" item="orgId" open="(" separator="," close=")">
+                          #{orgId}
+                      </foreach>
+                  </when>
+                  <otherwise>
+                      AND 1 = 2
+                  </otherwise>
+              </choose>
+          </if>
+    </select>
+
+    <select id="countPublishedInPeriod" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_activity a
+        WHERE a.deleted = 0
+          AND a.status = 'PUBLISHED'
+          AND a.publish_time IS NOT NULL
+          AND a.publish_time &gt;= #{startTime}
+          AND a.publish_time &lt; #{endTime}
+          <if test="!allAccess">
+              <choose>
+                  <when test="orgIds != null and orgIds.size() > 0">
+                      AND a.publisher_org_id IN
+                      <foreach collection="orgIds" item="orgId" open="(" separator="," close=")">
+                          #{orgId}
+                      </foreach>
+                  </when>
+                  <otherwise>
+                      AND 1 = 2
+                  </otherwise>
+              </choose>
+          </if>
+    </select>
+
+    <select id="countVisibleToComplexInPeriod" resultType="long">
+        SELECT COUNT(DISTINCT a.id)
+        FROM biz_activity a
+        WHERE a.deleted = 0
+          AND a.status = 'PUBLISHED'
+          AND a.publish_time IS NOT NULL
+          AND a.publish_time &gt;= #{startTime}
+          AND a.publish_time &lt; #{endTime}
+          AND #{complexOrgId} IS NOT NULL
+          AND EXISTS (
+              SELECT 1
+              FROM biz_activity_scope s
+              WHERE s.activity_id = a.id
+                AND (
+                    s.scope_type = 'ALL'
+                    OR s.scope_ref_id = #{complexOrgId}
+                    OR (
+                        s.scope_type = 'PROPERTY_COMPANY'
+                        AND EXISTS (
+                            SELECT 1
+                            FROM biz_complex_property_rel rel
+                            WHERE rel.property_company_org_id = s.scope_ref_id
+                              AND rel.complex_org_id = #{complexOrgId}
+                              AND rel.status = 1
+                              AND rel.deleted = 0
+                        )
+                    )
+                    OR #{ancestorPath} LIKE CONCAT('%/', s.scope_ref_id, '/%')
+                )
+          )
+    </select>
+
+    <select id="countSignupInPeriod" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_activity_signup s
+        INNER JOIN biz_activity a ON s.activity_id = a.id
+        WHERE s.deleted = 0
+          AND a.deleted = 0
+          AND s.signup_status = 'SIGNED'
+          AND s.signup_time &gt;= #{startTime}
+          AND s.signup_time &lt; #{endTime}
+          <if test="!allAccess">
+              <choose>
+                  <when test="orgIds != null and orgIds.size() > 0">
+                      AND a.publisher_org_id IN
+                      <foreach collection="orgIds" item="orgId" open="(" separator="," close=")">
+                          #{orgId}
+                      </foreach>
+                  </when>
+                  <otherwise>
+                      AND 1 = 2
+                  </otherwise>
+              </choose>
+          </if>
+    </select>
+
+    <select id="countSignupVisibleToComplexInPeriod" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_activity_signup s
+        INNER JOIN biz_activity a ON s.activity_id = a.id
+        WHERE s.deleted = 0
+          AND a.deleted = 0
+          AND s.signup_status = 'SIGNED'
+          AND s.signup_time &gt;= #{startTime}
+          AND s.signup_time &lt; #{endTime}
+          AND #{complexOrgId} IS NOT NULL
+          AND EXISTS (
+              SELECT 1
+              FROM biz_activity_scope sc
+              WHERE sc.activity_id = a.id
+                AND (
+                    sc.scope_type = 'ALL'
+                    OR sc.scope_ref_id = #{complexOrgId}
+                    OR (
+                        sc.scope_type = 'PROPERTY_COMPANY'
+                        AND EXISTS (
+                            SELECT 1
+                            FROM biz_complex_property_rel rel
+                            WHERE rel.property_company_org_id = sc.scope_ref_id
+                              AND rel.complex_org_id = #{complexOrgId}
+                              AND rel.status = 1
+                              AND rel.deleted = 0
+                        )
+                    )
+                    OR #{ancestorPath} LIKE CONCAT('%/', sc.scope_ref_id, '/%')
+                )
+          )
+    </select>
+
+    <select id="selectTextCorpusInPeriod" resultType="string">
+        SELECT CONCAT_WS(' ', a.title, a.content, a.location)
+        FROM biz_activity a
+        WHERE a.deleted = 0
+          AND a.status = 'PUBLISHED'
+          AND a.publish_time IS NOT NULL
+          AND a.publish_time &gt;= #{startTime}
+          AND a.publish_time &lt; #{endTime}
+          <if test="!allAccess">
+              <choose>
+                  <when test="orgIds != null and orgIds.size() > 0">
+                      AND a.publisher_org_id IN
+                      <foreach collection="orgIds" item="orgId" open="(" separator="," close=")">
+                          #{orgId}
+                      </foreach>
+                  </when>
+                  <otherwise>
+                      AND 1 = 2
+                  </otherwise>
+              </choose>
+          </if>
+        ORDER BY a.publish_time DESC, a.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <select id="selectTextCorpusVisibleToComplexInPeriod" resultType="string">
+        SELECT CONCAT_WS(' ', a.title, a.content, a.location)
+        FROM biz_activity a
+        WHERE a.deleted = 0
+          AND a.status = 'PUBLISHED'
+          AND a.publish_time IS NOT NULL
+          AND a.publish_time &gt;= #{startTime}
+          AND a.publish_time &lt; #{endTime}
+          AND #{complexOrgId} IS NOT NULL
+          AND EXISTS (
+              SELECT 1
+              FROM biz_activity_scope s
+              WHERE s.activity_id = a.id
+                AND (
+                    s.scope_type = 'ALL'
+                    OR s.scope_ref_id = #{complexOrgId}
+                    OR (
+                        s.scope_type = 'PROPERTY_COMPANY'
+                        AND EXISTS (
+                            SELECT 1
+                            FROM biz_complex_property_rel rel
+                            WHERE rel.property_company_org_id = s.scope_ref_id
+                              AND rel.complex_org_id = #{complexOrgId}
+                              AND rel.status = 1
+                              AND rel.deleted = 0
+                        )
+                    )
+                    OR #{ancestorPath} LIKE CONCAT('%/', s.scope_ref_id, '/%')
+                )
+          )
+        ORDER BY a.publish_time DESC, a.id DESC
+        LIMIT #{limit}
+    </select>
+
+</mapper>

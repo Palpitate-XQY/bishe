@@ -1,0 +1,91 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xxqqyyy.community.modules.notice.mapper.BizNoticeReadMapper">
+
+    <resultMap id="NoticeReadMap" type="xxqqyyy.community.modules.notice.entity.BizNoticeRead">
+        <id property="id" column="id"/>
+        <result property="noticeId" column="notice_id"/>
+        <result property="userId" column="user_id"/>
+        <result property="readTime" column="read_time"/>
+        <result property="createTime" column="create_time"/>
+    </resultMap>
+
+    <insert id="upsertRead">
+        INSERT INTO biz_notice_read (notice_id, user_id, read_time, create_time)
+        VALUES (#{noticeId}, #{userId}, NOW(), NOW())
+        ON DUPLICATE KEY UPDATE read_time = VALUES(read_time)
+    </insert>
+
+    <select id="selectByNoticeAndUser" resultMap="NoticeReadMap">
+        SELECT id, notice_id, user_id, read_time, create_time
+        FROM biz_notice_read
+        WHERE notice_id = #{noticeId}
+          AND user_id = #{userId}
+        LIMIT 1
+    </select>
+
+    <select id="selectByNoticeIdsAndUser" resultMap="NoticeReadMap">
+        SELECT id, notice_id, user_id, read_time, create_time
+        FROM biz_notice_read
+        WHERE user_id = #{userId}
+          <if test="noticeIds != null and noticeIds.size() > 0">
+              AND notice_id IN
+              <foreach collection="noticeIds" item="noticeId" open="(" separator="," close=")">
+                  #{noticeId}
+              </foreach>
+          </if>
+          <if test="noticeIds == null or noticeIds.size() == 0">
+              AND 1 = 2
+          </if>
+    </select>
+
+    <select id="countReadByNotice" resultType="long">
+        SELECT COUNT(1)
+        FROM biz_notice_read
+        WHERE notice_id = #{noticeId}
+    </select>
+
+    <sql id="visible_resident_user_filter">
+        FROM sys_user u
+                 INNER JOIN sys_user_role ur ON ur.user_id = u.id
+                 INNER JOIN sys_role r ON r.id = ur.role_id
+                     AND r.deleted = 0
+                     AND r.status = 1
+                     AND r.role_code = 'RESIDENT'
+                 INNER JOIN sys_org o ON o.id = u.org_id
+                     AND o.deleted = 0
+                     AND o.status = 1
+                 INNER JOIN biz_notice_scope ns ON ns.notice_id = #{noticeId}
+        WHERE u.deleted = 0
+          AND u.status = 1
+          AND (
+            ns.scope_type = 'ALL'
+            OR ns.scope_ref_id = u.org_id
+            OR o.ancestor_path LIKE CONCAT('%/', ns.scope_ref_id, '/%')
+            OR (
+                ns.scope_type = 'PROPERTY_COMPANY'
+                AND EXISTS (
+                    SELECT 1
+                    FROM biz_complex_property_rel rel
+                    WHERE rel.property_company_org_id = ns.scope_ref_id
+                      AND rel.complex_org_id = u.org_id
+                      AND rel.status = 1
+                      AND rel.deleted = 0
+                )
+            )
+          )
+    </sql>
+
+    <select id="countVisibleUsersByNotice" resultType="long">
+        SELECT COUNT(DISTINCT u.id)
+        <include refid="visible_resident_user_filter"/>
+    </select>
+
+    <select id="selectVisibleResidentUserIds" resultType="long">
+        SELECT DISTINCT u.id
+        <include refid="visible_resident_user_filter"/>
+    </select>
+
+</mapper>

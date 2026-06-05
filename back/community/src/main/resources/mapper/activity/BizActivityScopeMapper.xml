@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE mapper
+    PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+    "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="xxqqyyy.community.modules.activity.mapper.BizActivityScopeMapper">
+
+    <resultMap id="ScopeMap" type="xxqqyyy.community.modules.activity.entity.BizActivityScope">
+        <id property="id" column="id"/>
+        <result property="activityId" column="activity_id"/>
+        <result property="scopeType" column="scope_type"/>
+        <result property="scopeRefId" column="scope_ref_id"/>
+    </resultMap>
+
+    <delete id="deleteByActivityId">
+        DELETE FROM biz_activity_scope
+        WHERE activity_id = #{activityId}
+    </delete>
+
+    <insert id="batchInsert">
+        INSERT INTO biz_activity_scope (activity_id, scope_type, scope_ref_id)
+        VALUES
+        <foreach collection="scopes" item="scope" separator=",">
+            (#{scope.activityId}, #{scope.scopeType}, #{scope.scopeRefId})
+        </foreach>
+    </insert>
+
+    <select id="selectByActivityId" resultMap="ScopeMap">
+        SELECT id, activity_id, scope_type, scope_ref_id
+        FROM biz_activity_scope
+        WHERE activity_id = #{activityId}
+    </select>
+
+    <select id="selectVisibleResidentUserIds" resultType="long">
+        SELECT DISTINCT u.id
+        FROM sys_user u
+                 INNER JOIN sys_user_role ur ON ur.user_id = u.id
+                 INNER JOIN sys_role r ON r.id = ur.role_id
+                     AND r.deleted = 0
+                     AND r.status = 1
+                     AND r.role_code = 'RESIDENT'
+                 INNER JOIN sys_org o ON o.id = u.org_id
+                     AND o.deleted = 0
+                     AND o.status = 1
+                 INNER JOIN biz_activity_scope s ON s.activity_id = #{activityId}
+        WHERE u.deleted = 0
+          AND u.status = 1
+          AND (
+            s.scope_type = 'ALL'
+            OR s.scope_ref_id = u.org_id
+            OR o.ancestor_path LIKE CONCAT('%/', s.scope_ref_id, '/%')
+            OR (
+                s.scope_type = 'PROPERTY_COMPANY'
+                AND EXISTS (
+                    SELECT 1
+                    FROM biz_complex_property_rel rel
+                    WHERE rel.property_company_org_id = s.scope_ref_id
+                      AND rel.complex_org_id = u.org_id
+                      AND rel.status = 1
+                      AND rel.deleted = 0
+                )
+            )
+          )
+    </select>
+
+</mapper>
